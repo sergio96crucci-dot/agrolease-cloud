@@ -1199,6 +1199,16 @@
         // automáticos (panTo / flyTo del GPS) no lo activan.
         map.on('dragstart', pausarSeguimientoPorNavegacion);
 
+        // El zoom también suelta la cámara. Escuchamos eventos crudos del
+        // navegador y no el 'zoomstart' de Leaflet, porque ese lo disparan
+        // igual flyTo() y fitBounds(): la brújula se apagaría sola al tocarla.
+        const cont = map.getContainer();
+        cont.addEventListener('wheel',    pausarSeguimientoPorNavegacion, { passive: true });
+        cont.addEventListener('dblclick', pausarSeguimientoPorNavegacion);
+        cont.addEventListener('touchstart', (ev) => {
+            if (ev.touches.length >= 2) pausarSeguimientoPorNavegacion();   // pellizco
+        }, { passive: true });
+
         // El GPS arranca siempre solo y no se apaga: tu punto queda vivo toda la
         // sesión. La cámara empieza enganchada para caer sobre tu posición, y se
         // suelta apenas movés el mapa (la volvés a enganchar con la brújula).
