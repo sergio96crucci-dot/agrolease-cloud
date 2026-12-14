@@ -203,6 +203,8 @@
         .compass-btn:active { transform: scale(0.94); }
         /* Enganchada: el mapa te sigue */
         .compass-btn.activa { background: #1d4ed8; }
+        /* Permiso bloqueado: queda en ámbar y al tocarla explica cómo habilitarlo */
+        .compass-btn.sin-permiso { background: #fde68a; color: #92400e; }
 
         .btn-add-field:active { transform: scale(0.96); }
         .btn-add-field.drawing { background: var(--danger); }
@@ -256,6 +258,76 @@
             text-overflow: ellipsis;
             overflow: hidden;
         }
+
+        /* ── Cartel fijo cuando el permiso de ubicación está bloqueado ──
+           A diferencia del aviso de arriba, este no se va solo: trae los
+           botones para reintentar y para ver cómo habilitarlo. */
+        .gps-bloqueado {
+            display: none;
+            position: absolute;
+            top: 62px; left: 50%;
+            transform: translateX(-50%);
+            width: calc(100% - 24px); max-width: 420px;
+            background: #fef3c7;
+            color: #7c2d12;
+            border: 1px solid #fcd34d;
+            border-radius: 12px;
+            padding: 10px 12px;
+            font-size: 12.5px;
+            line-height: 1.35;
+            box-shadow: 0 4px 14px rgba(0,0,0,0.3);
+            z-index: 1003;
+        }
+        .gps-bloqueado.visible { display: block; }
+        .gps-bloqueado .gb-acciones { display: flex; gap: 8px; margin-top: 9px; }
+        .gps-bloqueado button {
+            flex: 1; border: none; border-radius: 8px;
+            padding: 9px 6px; font-size: 12px; font-weight: bold;
+            cursor: pointer; touch-action: manipulation;
+        }
+        .gb-reintentar { background: var(--primary); color: white; }
+        .gb-ayuda      { background: #fff; color: #7c2d12; border: 1px solid #d6b36a !important; }
+        .gb-cerrar {
+            position: absolute; top: 4px; right: 8px;
+            background: none !important; border: none !important;
+            font-size: 16px !important; color: #92400e; width: 22px; flex: none !important;
+            padding: 0 !important;
+        }
+
+        /* ── Etiqueta fija sobre cada lote (dueño y productor) ──
+           Tiene que leerse sobre la imagen satelital: fondo oscuro translúcido
+           y texto blanco con sombra, al estilo de los rótulos de Google Maps. */
+        .leaflet-tooltip.lote-label {
+            background: rgba(15,23,42,0.62);
+            border: none;
+            box-shadow: none;
+            color: #fff;
+            padding: 3px 8px;
+            border-radius: 8px;
+            text-align: center;
+            /* El panel de tooltips de Leaflet mide 0 px de ancho, así que sin
+               width:max-content el texto se parte letra por letra. */
+            white-space: normal;
+            width: max-content;
+            max-width: 145px;
+            text-shadow: 0 1px 2px rgba(0,0,0,0.95);
+            pointer-events: none;
+            font-size: 12px;
+            line-height: 1.2;
+        }
+        .leaflet-tooltip.lote-label::before { display: none; }   /* sin flechita */
+        .lote-label .ll-top {
+            display: block; font-weight: 700; font-size: 12.5px;
+            overflow-wrap: break-word;
+        }
+        .lote-label .ll-sub {
+            display: block; font-weight: 600; font-size: 10.5px;
+            opacity: 0.88; margin-top: 1px;
+            overflow-wrap: break-word;
+        }
+        /* Al alejarse los rótulos se amontonan: por debajo del zoom mínimo
+           desaparecen y el mapa vuelve a quedar limpio. */
+        .sin-etiquetas .leaflet-tooltip.lote-label { display: none; }
 
         /* ── Pantalla de acceso ── */
         .login-overlay {
@@ -525,6 +597,14 @@
     <div id="venc-panel" class="venc-panel"></div>
     <div id="offline-badge" class="offline-badge">📴 Sin conexión · los cambios se sincronizan al volver</div>
     <div id="gps-warning" class="gps-warning"></div>
+    <div id="gps-bloqueado" class="gps-bloqueado">
+        <button class="gb-cerrar" onclick="cerrarGpsBloqueado()" title="Cerrar">✕</button>
+        <div id="gps-bloqueado-txt"><b>No puedo ver tu ubicación.</b> El permiso está bloqueado en el teléfono.</div>
+        <div class="gb-acciones">
+            <button class="gb-reintentar" onclick="reintentarUbicacion()">🔄 Reintentar</button>
+            <button class="gb-ayuda" onclick="abrirAyudaGps()">¿Cómo lo habilito?</button>
+        </div>
+    </div>
     <button id="compass-btn" class="compass-btn" onclick="toggleBrujula()" title="Centrar el mapa en mi ubicación">🧭</button>
     <button id="add-field-btn" class="btn-add-field" onclick="toggleAddField()" title="Dibujar un nuevo lote">
         ✏️ Añadir campo
@@ -574,6 +654,51 @@
         </div>
         <button onclick="saveField()" class="btn-primary">✓ GUARDAR LOTE</button>
         <button onclick="closeModal()" class="btn-cancel">Cancelar</button>
+    </div>
+</div>
+
+<!-- Pasos exactos para destrabar el permiso de ubicación en el teléfono -->
+<div id="gps-help-overlay" class="modal-overlay">
+    <div class="modal-box">
+        <h4 style="margin-bottom:12px;">📍 Habilitar la ubicación</h4>
+        <p style="font-size:12.5px;color:#555;margin-bottom:14px;">
+            El teléfono tiene bloqueado el permiso para esta app. Se destraba en dos lugares
+            (a veces hace falta revisar los dos).
+        </p>
+
+        <div style="font-size:12.5px;line-height:1.5;">
+            <b style="color:var(--primary)">Android · Chrome</b>
+            <ol style="margin:6px 0 14px 18px;">
+                <li>Tocá el <b>candado 🔒</b> (o los tres puntos ⋮ → <b>Información del sitio</b>) a la izquierda de la dirección web.</li>
+                <li>Entrá en <b>Permisos</b> → <b>Ubicación</b>.</li>
+                <li>Elegí <b>Permitir</b>.</li>
+                <li>Volvé y tocá <b>Reintentar</b> acá abajo.</li>
+            </ol>
+
+            <b style="color:var(--primary)">Android · permiso del sistema</b>
+            <ol style="margin:6px 0 14px 18px;">
+                <li><b>Ajustes</b> → <b>Aplicaciones</b> → <b>Chrome</b> (o <b>AgroLease</b> si la instalaste en la pantalla de inicio).</li>
+                <li><b>Permisos</b> → <b>Ubicación</b> → <b>Permitir solo mientras se usa la app</b>.</li>
+                <li>Activá también <b>Usar ubicación precisa</b>.</li>
+                <li>Revisá que la <b>Ubicación del teléfono</b> esté prendida (el ícono en el menú desplegable de arriba).</li>
+            </ol>
+
+            <b style="color:var(--primary)">iPhone · Safari</b>
+            <ol style="margin:6px 0 14px 18px;">
+                <li><b>Ajustes</b> → <b>Privacidad y seguridad</b> → <b>Localización</b> → prendido.</li>
+                <li>En la misma lista entrá en <b>Safari</b> (o <b>AgroLease</b>) → <b>Al usar la app</b>.</li>
+                <li>Activá <b>Ubicación precisa</b>.</li>
+                <li>Cerrá y volvé a abrir la app.</li>
+            </ol>
+        </div>
+
+        <p style="font-size:11.5px;color:#92400e;background:#fffbeb;border-radius:8px;padding:9px;margin-bottom:4px;">
+            En el campo, a cielo abierto, el primer enganche puede tardar unos segundos.
+            Tu punto azul se sigue actualizando aunque muevas el mapa.
+        </p>
+
+        <button onclick="reintentarUbicacion()" class="btn-primary">🔄 Ya lo habilité · Reintentar</button>
+        <button onclick="cerrarAyudaGps()" class="btn-cancel">Cerrar</button>
     </div>
 </div>
 
@@ -692,6 +817,7 @@
         if (!capa) return alert("No se encontró el polígono de ese lote.");
 
         map.closePopup();
+        capa.unbindTooltip();   // el rótulo estorba mientras se arrastran los vértices
         formaEnEdicion = { layer: capa, id, coordsOriginales: f.coords.map(c => [c[0], c[1]]) };
         capa.editing.enable();
 
@@ -707,6 +833,7 @@
         formaEnEdicion = null;
         document.getElementById('edit-shape-bar').classList.remove('visible');
         document.getElementById('add-field-btn').classList.remove('oculto');
+        actualizarEtiquetas();   // y le devolvemos el rótulo
     }
 
     function guardarForma() {
@@ -744,12 +871,36 @@
     }
 
     // ── GPS: seguimiento en vivo (live tracking, estilo Google Maps) ─────────
-    let gpsActivo = false;      // el watch del GPS está corriendo
-    let camaraSigue = false;    // además, el mapa se centra en mi posición
-    let ultimaPosicion = null;  // último punto conocido, para la brújula
+    let gpsActivo = false;        // el watch del GPS está corriendo
+    let camaraSigue = false;      // además, el mapa se centra en mi posición
+    let ultimaPosicion = null;    // último punto conocido, para la brújula
+    let permisoDenegado = false;  // el teléfono bloqueó el permiso de ubicación
     let liveMarker = null, liveCircle = null;
     let firstLocateFix = true;
     let gpsWarningTimeout = null;
+    let ultimoGuardadoPos = 0;
+
+    // Zooms de la app, en un solo lugar para poder ajustarlos sin buscarlos.
+    const ZOOM_INICIAL       = 15;  // vista de arranque, hasta que engancha el GPS
+    const ZOOM_MI_UBICACION  = 15;  // al caer sobre mi posición: se distingue lote por lote
+    const ZOOM_MIN_ETIQUETAS = 14;  // debajo de esto los rótulos se ocultan
+
+    // Guardamos la última posición conocida para que la próxima vez la app
+    // abra donde estuviste y no en el centro fijo del pueblo.
+    const CLAVE_ULTIMA_POS = 'agrolease_ultima_pos';
+    function guardarUltimaPosicion(lat, lng) {
+        const ahora = Date.now();
+        if (ahora - ultimoGuardadoPos < 15000) return;   // no escribimos en cada tick
+        ultimoGuardadoPos = ahora;
+        try { localStorage.setItem(CLAVE_ULTIMA_POS, JSON.stringify([lat, lng])); } catch(e) {}
+    }
+    function leerUltimaPosicion() {
+        try {
+            const v = JSON.parse(localStorage.getItem(CLAVE_ULTIMA_POS));
+            if (Array.isArray(v) && v.length === 2 && isFinite(v[0]) && isFinite(v[1])) return v;
+        } catch(e) {}
+        return null;
+    }
 
     const liveLocationIcon = L.divIcon({
         className: 'gps-live-icon',
@@ -775,6 +926,82 @@
     //     Queda SIEMPRE encendido, aunque navegues a otro lado.
     //   · camaraSigue → además, el mapa se centra en vos. Esto se apaga solo en
     //     cuanto tocás el mapa, y se vuelve a encender con la brújula.
+    // Cartel fijo de permiso bloqueado (no se va solo: trae Reintentar y la ayuda).
+    function mostrarGpsBloqueado(texto) {
+        permisoDenegado = true;
+        hideGpsWarning();
+        if (texto) document.getElementById('gps-bloqueado-txt').innerHTML = texto;
+        document.getElementById('gps-bloqueado').classList.add('visible');
+        pintarBrujula();
+    }
+    function cerrarGpsBloqueado() {
+        document.getElementById('gps-bloqueado').classList.remove('visible');
+    }
+    function abrirAyudaGps()  { document.getElementById('gps-help-overlay').style.display = 'flex'; }
+    function cerrarAyudaGps() { document.getElementById('gps-help-overlay').style.display = 'none'; }
+
+    // Volver a pedir la ubicación desde cero, después de destrabar el permiso.
+    function reintentarUbicacion() {
+        cerrarAyudaGps();
+        cerrarGpsBloqueado();
+        permisoDenegado = false;
+        if (gpsActivo) { try { map.stopLocate(); } catch(e) {} }
+        gpsActivo      = false;
+        camaraSigue    = true;
+        firstLocateFix = true;
+        pintarBrujula();
+        showGpsWarning('Buscando tu ubicación…');
+        arrancarUbicacion();
+    }
+
+    // Arranque de la ubicación al abrir la app.
+    //  1. La geolocalización solo funciona sobre HTTPS (o localhost).
+    //  2. Si el permiso ya está bloqueado, avisamos en vez de quedarnos mudos.
+    //  3. Pedimos una posición rápida y poco precisa para centrar YA, y en
+    //     paralelo arranca el watch fino que la va corrigiendo.
+    function arrancarUbicacion() {
+        if (!navigator.geolocation) {
+            mostrarGpsBloqueado('<b>Este navegador no tiene geolocalización.</b> Probá abrir la app desde Chrome.');
+            return;
+        }
+        if (!window.isSecureContext) {
+            mostrarGpsBloqueado('<b>La ubicación necesita HTTPS.</b> Abrí la app desde su dirección https:// y no desde un archivo local.');
+            return;
+        }
+
+        if (navigator.permissions && navigator.permissions.query) {
+            navigator.permissions.query({ name: 'geolocation' }).then(st => {
+                if (st.state === 'denied') {
+                    mostrarGpsBloqueado('<b>No puedo ver tu ubicación.</b> El permiso está bloqueado en el teléfono.');
+                } else {
+                    pedirUbicacion();
+                }
+                // Si lo destrabás desde los ajustes del teléfono, enganchamos solos.
+                st.onchange = () => {
+                    if (st.state === 'granted') reintentarUbicacion();
+                    else if (st.state === 'denied') mostrarGpsBloqueado('<b>No puedo ver tu ubicación.</b> El permiso está bloqueado en el teléfono.');
+                };
+            }).catch(() => pedirUbicacion());
+        } else {
+            pedirUbicacion();   // Safari viejo: no hay Permissions API, pedimos y vemos
+        }
+    }
+
+    function pedirUbicacion() {
+        centrarRapido();
+        iniciarGPS();
+    }
+
+    // Primer centrado inmediato: una posición aproximada (torres / wifi) llega
+    // en un segundo, mientras el GPS fino todavía está buscando satélites.
+    function centrarRapido() {
+        navigator.geolocation.getCurrentPosition(
+            pos => aplicarPosicion(pos.coords.latitude, pos.coords.longitude, pos.coords.accuracy),
+            err => { if (err.code === 1) mostrarGpsBloqueado('<b>No puedo ver tu ubicación.</b> El permiso está bloqueado en el teléfono.'); },
+            { enableHighAccuracy: false, maximumAge: 300000, timeout: 10000 }
+        );
+    }
+
     function iniciarGPS() {
         if (!navigator.geolocation) {
             showGpsWarning('⚠️ Tu navegador no soporta geolocalización.');
@@ -791,16 +1018,25 @@
 
     function pintarBrujula() {
         const btn = document.getElementById('compass-btn');
-        btn.classList.toggle('activa', camaraSigue);
-        btn.title = camaraSigue
-            ? 'La cámara te está siguiendo · tocá para soltarla'
-            : 'Centrar el mapa en mi ubicación';
+        btn.classList.toggle('activa', camaraSigue && !permisoDenegado);
+        btn.classList.toggle('sin-permiso', permisoDenegado);
+        btn.innerHTML = permisoDenegado ? '📍' : '🧭';
+        btn.title = permisoDenegado
+            ? 'Ubicación bloqueada · tocá para ver cómo habilitarla'
+            : (camaraSigue
+                ? 'La cámara te está siguiendo · tocá para soltarla'
+                : 'Centrar el mapa en mi ubicación');
     }
 
     // Brújula: te lleva a tu posición y engancha la cámara. Si ya venía
     // enganchada, la suelta para poder mirar el mapa libremente.
     function toggleBrujula() {
-        if (!gpsActivo) iniciarGPS();
+        if (permisoDenegado) {
+            document.getElementById('gps-bloqueado').classList.add('visible');
+            abrirAyudaGps();
+            return;
+        }
+        if (!gpsActivo) { reintentarUbicacion(); return; }
 
         if (camaraSigue) {
             camaraSigue = false;
@@ -811,7 +1047,7 @@
         camaraSigue = true;
         pintarBrujula();
 
-        if (ultimaPosicion) map.flyTo(ultimaPosicion, Math.max(map.getZoom(), 16));
+        if (ultimaPosicion) map.flyTo(ultimaPosicion, Math.max(map.getZoom(), ZOOM_MI_UBICACION));
         else showGpsWarning('Buscando tu ubicación…');
     }
 
@@ -824,9 +1060,17 @@
     }
 
     function onLocationFound(e) {
-        const { lat, lng } = e.latlng;
-        const radius = e.accuracy;
+        aplicarPosicion(e.latlng.lat, e.latlng.lng, e.accuracy);
+    }
+
+    // Único lugar donde se dibuja y se centra la posición: lo usan tanto el
+    // primer tiro rápido como cada actualización del watch.
+    function aplicarPosicion(lat, lng, accuracy) {
+        const radius = accuracy || 0;
         ultimaPosicion = [lat, lng];
+        permisoDenegado = false;
+        cerrarGpsBloqueado();
+        guardarUltimaPosicion(lat, lng);
 
         if (!liveMarker) {
             liveMarker = L.marker([lat, lng], { icon: liveLocationIcon, zIndexOffset: 1000, interactive: false }).addTo(map);
@@ -845,8 +1089,11 @@
         // El marcador de arriba se actualiza siempre; mover la cámara es opcional.
         if (camaraSigue) {
             if (firstLocateFix) {
-                map.flyTo([lat, lng], 17);   // primer enganche: caemos sobre la posición
+                // Primer enganche: centrado instantáneo, sin vuelo, para que la
+                // app abra directamente sobre los campos que tiene alrededor.
+                map.setView([lat, lng], ZOOM_MI_UBICACION, { animate: false });
                 firstLocateFix = false;
+                pintarBrujula();
             } else {
                 map.panTo([lat, lng]);
             }
@@ -856,9 +1103,16 @@
 
     function onLocationError(e) {
         // No rompemos la app ni tocamos los lotes guardados.
+        if (e.code === 1) {
+            // Permiso denegado: el watch no va a devolver nada más, lo frenamos
+            // y mostramos el cartel con el paso a paso para destrabarlo.
+            if (gpsActivo) { try { map.stopLocate(); } catch(err) {} }
+            gpsActivo = false;
+            mostrarGpsBloqueado('<b>No puedo ver tu ubicación.</b> El permiso está bloqueado en el teléfono.');
+            return;
+        }
         if (!gpsActivo) return;
         const msgs = {
-            1: '⚠️ Permiso de ubicación denegado. Habilitalo en el navegador para ver tu posición.',
             2: '⚠️ Señal GPS débil o perdida. Buscando señal…',
             3: '⚠️ Tardando en obtener la posición. Buscando señal…'
         };
@@ -1178,7 +1432,10 @@
 
     // ── Init ──────────────────────────────────────────────────────────────────
     function init() {
-        map = L.map('map', { zoomControl: false }).setView([-32.714, -62.719], 13);
+        // Arrancamos donde estuviste la última vez (si no, en el centro de la
+        // zona) y ya con el zoom de trabajo, para no abrir mirando desde arriba.
+        const arranque = leerUltimaPosicion() || [-32.714, -62.719];
+        map = L.map('map', { zoomControl: false }).setView(arranque, ZOOM_INICIAL);
         L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', { maxZoom: 19 }).addTo(map);
 
         drawnItems = new L.FeatureGroup().addTo(map);
@@ -1215,7 +1472,13 @@
         camaraSigue    = true;
         firstLocateFix = true;
         pintarBrujula();
-        iniciarGPS();
+        arrancarUbicacion();
+
+        // Los rótulos aparecen y desaparecen según el zoom, y se van armando
+        // para los lotes que entran en pantalla al desplazarse.
+        map.on('zoomend', actualizarEtiquetas);
+        map.on('moveend', actualizarEtiquetas);
+        actualizarEtiquetas();
 
         map.on(L.Draw.Event.CREATED, (e) => {
             polygonDrawHandler = null;
@@ -1342,6 +1605,55 @@
             });
     }
 
+    // ── Etiquetas fijas sobre cada lote ───────────────────────────────────────
+    function esc(s) {
+        return String(s == null ? '' : s)
+            .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+            .replace(/"/g, '&quot;');
+    }
+
+    // Arriba quien lo trabaja, abajo el dueño. En los campos propios no hay
+    // productor, así que va el dueño arriba y el aclarado debajo.
+    function etiquetaLote(f) {
+        if (f.isOwn) {
+            return `<span class="ll-top">${esc(f.owner)}</span><span class="ll-sub">PROPIO</span>`;
+        }
+        const prod  = (f.producer || '').trim();
+        const dueno = (f.owner    || '').trim();
+        if (!prod && !dueno) return '';
+        if (!prod)  return `<span class="ll-top">${esc(dueno)}</span>`;
+        if (!dueno) return `<span class="ll-top">${esc(prod)}</span>`;
+        return `<span class="ll-top">${esc(prod)}</span><span class="ll-sub">${esc(dueno)}</span>`;
+    }
+
+    // Los rótulos se crean solo para los lotes que están a la vista y con zoom
+    // suficiente. Ponerlos los 169 de una hacía que cada redibujado tardara
+    // más de 200 ms (se notaba al tipear en el buscador); así quedan ~20.
+    function actualizarEtiquetas() {
+        if (!map || formaEnEdicion) return;
+
+        const verRotulos = map.getZoom() >= ZOOM_MIN_ETIQUETAS;
+        map.getContainer().classList.toggle('sin-etiquetas', !verRotulos);
+        const vista = verRotulos ? map.getBounds().pad(0.25) : null;
+
+        drawnItems.eachLayer(capa => {
+            if (!capa.getBounds || !capa._rotulo) return;
+            const debeTener = verRotulos && vista.intersects(capa.getBounds());
+            const yaTiene   = !!capa._tooltip;
+            if (debeTener && !yaTiene) {
+                capa.bindTooltip(capa._rotulo, {
+                    permanent: true,
+                    direction: 'center',
+                    className: 'lote-label',
+                    opacity: 1,
+                    interactive: false
+                });
+            } else if (!debeTener && yaTiene) {
+                capa.unbindTooltip();
+            }
+        });
+    }
+
     // ── Render ────────────────────────────────────────────────────────────────
     function renderAll() {
         // Mientras se editan los vértices de un lote no reconstruimos las capas:
@@ -1398,12 +1710,18 @@
                         <button onclick="editarForma(${f.id})" style="padding:5px 9px;cursor:pointer;background:#1d4ed8;color:white;border:none;border-radius:4px;">Editar forma</button>
                         <button onclick="deleteField(${f.id})" style="padding:5px 9px;cursor:pointer;background:var(--danger);color:white;border:none;border-radius:4px;">Borrar</button>
                     `);
+
+                    // Dejamos listo el texto del rótulo; quién lo muestra y
+                    // cuándo lo decide actualizarEtiquetas() según el zoom.
+                    poly._rotulo = etiquetaLote(f);
                 }
             }
         });
 
         document.getElementById('total-ha').innerText    = Math.round(totalHa);
         document.getElementById('total-alerts').innerText = alertas;
+
+        actualizarEtiquetas();   // los rótulos se rearman sobre las capas nuevas
     }
 
     // ── Editar / Borrar ───────────────────────────────────────────────────────
